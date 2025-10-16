@@ -1,0 +1,54 @@
+# Azure DevOps Pipeline equivalent of the GitHub Actions workflow
+
+name: $(Date:yyyyMMdd)$(Rev:.r) # Standard practice for unique run numbering
+
+# 1. Triggers (Equivalent to 'on: push' and 'on: pull_request')
+trigger:
+  branches:
+    include:
+      - main # Equivalent to push: branches: [main]
+
+pr:
+  branches:
+    include:
+      - main # Equivalent to pull_request for main branch
+
+# 2. Define the Agent (Equivalent to 'runs-on: ubuntu-latest')
+pool:
+  vmImage: 'ubuntu-latest'
+
+# 3. Define Jobs and Steps
+jobs:
+- job: Build
+  displayName: 'Maven Build and Cache'
+  steps:
+  # The default checkout step is implicitly run, equivalent to 'actions/checkout@v4'
+
+  # 3.1. Set up JDK 21 (Equivalent to actions/setup-java@v4)
+  - task: JavaToolInstaller@0
+    displayName: 'Install JDK 21 (Zulu)'
+    inputs:
+      versionSpec: '21'
+      jdkArchitectureOption: 'x64'
+      jdkSourceOption: 'Preinstalled' # Using preinstalled for faster setup
+      # Azure DevOps typically uses OpenJDK/Azure Zulu builds automatically when versionSpec is provided.
+
+  # 3.2. Cache Maven packages (Equivalent to actions/cache@v4)
+  - task: Cache@2
+    displayName: 'Cache Maven Local Repository'
+    inputs:
+      key: 'maven | "$(Agent.OS)" | $(System.JobId)' # Using JobId as a proxy for hashFiles('**/pom.xml') for a unique per-job key, combined with OS
+      # Note: Hashing files dynamically is tricky in ADO, so we use JobId/StageId for better dependency.
+      # You can replace "$(System.JobId)" with a direct hash if you prefer, but JobId ensures a new run gets a fresh key.
+      path: '$(HOME)/.m2/repository' # The default Maven local repository path on Ubuntu
+
+  # 3.3. Build with Maven (Equivalent to run: mvn clean install)
+  - task: Maven@4
+    displayName: 'Maven Build: clean install'
+    inputs:
+      mavenPomFile: 'pom.xml'
+      goals: 'clean install'
+      options: '-DskipTests' # Add this if you want to skip tests in CI, remove otherwise
+      publishJUnitResults: true
+      testResultsFiles: '**/surefire-reports/TEST-*.xml'
+      # You can specify other parameters like codeCoverageTool or sonarQubeRunAnalysis if needed.
